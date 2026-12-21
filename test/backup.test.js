@@ -137,7 +137,12 @@ test('the website build contains only what a browser needs', async (t) => {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const script = fileURLToPath(new URL('../scripts/build-site.js', import.meta.url));
   await new Promise((resolve, reject) => execFile('node', [script, dir], (err) => (err ? reject(err) : resolve())));
-  assert.deepEqual((await readdir(dir)).sort(), ['app.js', 'backend.js', 'index.html', 'src', 'storage.js', 'style.css']);
+  assert.deepEqual((await readdir(dir)).sort(), ['app.js', 'backend.js', 'fonts', 'index.html', 'src', 'storage.js', 'style.css']);
+  const fonts = (await readdir(join(dir, 'fonts'))).sort();
+  assert.ok(fonts.every((f) => /^(LICENSE-[A-Za-z]+\.txt|[a-z-]+\.woff2)$/.test(f)), fonts.join());
+  for (const [, url] of (await readFile(join(dir, 'style.css'), 'utf8')).matchAll(/url\(([^)]+)\)/g)) {
+    assert.ok(fonts.includes(url.replace('fonts/', '')), `style.css needs ${url}`);
+  }
   const src = await readdir(join(dir, 'src'));
   for (const file of ['accounts.js', 'google.js', 'store.js']) assert.ok(!src.includes(file), file);
   assert.match(await readFile(join(dir, 'backend.js'), 'utf8'), /export const local = true/);
