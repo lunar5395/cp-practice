@@ -1,3 +1,5 @@
+import { local, request } from './backend.js';
+
 const OUTCOMES = [
   ['solved', 'Solved on my own', 1],
   ['hint', 'Solved with a hint', 0.5],
@@ -75,14 +77,8 @@ const localToday = () => {
 };
 
 async function api(path, body) {
-  let res;
-  try {
-    res = await fetch(`/api/${path}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  } catch {
-    throw new Error('The app’s server is not running. Start it with npm start, then reload.');
-  }
-  const data = await res.json();
-  if (res.status === 401 && data.login) {
+  const { status, data } = await request(path, body);
+  if (status === 401 && data.login) {
     const notice = state ? 'You were logged out. Log in again to continue.' : null;
     state = null;
     if (notice) flash = null; // a message about the old session no longer applies
@@ -90,7 +86,7 @@ async function api(path, body) {
     render();
     throw new LoggedOut(data.error);
   }
-  if (!res.ok) throw new Error(data.error);
+  if (status >= 400) throw new Error(data.error);
   return data;
 }
 
@@ -459,7 +455,10 @@ function viewSetup() {
   return [h('section', { class: 'stack' },
     h('h1', null, 'One problem a day, aimed at your weak spots'),
     h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 13 areas and uses it to choose tomorrow’s.')),
-  h('div', { class: 'panel' }, accountForm('Get today’s problem'))];
+  h('div', { class: 'panel' }, accountForm('Get today’s problem')),
+  h('section', { class: 'stack' }, h('h2', null, 'Moving from another device?'),
+    h('p', null, 'If you exported a backup elsewhere, import it here to carry on where you left off.'),
+    importButton())];
 }
 
 function viewSettings() {
@@ -480,8 +479,9 @@ function viewSettings() {
         : `Set to ${src.level} in every area.`),
       h('p', { class: 'small muted' }, 'Saving here resets the starting point. Your logged results are kept and applied on top.'),
       accountForm('Save starting level')),
-    googlePanel(),
-    passwordPanel()];
+    backupPanel(),
+    !local && googlePanel(),
+    !local && passwordPanel()];
 }
 
 function passwordPanel() {
@@ -505,6 +505,54 @@ function passwordPanel() {
     h('p', { class: 'small muted', id: 'new-help', style: { 'margin-top': '.4rem' } }, 'At least 8 characters.')),
   h('div', null, h('button', { class: 'main', type: 'submit' }, has ? 'Change password' : 'Set password')));
   return h('div', { class: 'panel stack wide' }, h('h2', null, 'Password'), form);
+}
+
+function backupPanel() {
+  return h('div', { class: 'panel stack' }, h('h2', null, 'Backup'),
+    h('p', null, local
+      ? 'Your progress is saved in this browser only. Clearing this site’s data erases it, and other devices do not see it. Export a backup now and then, and import it to move to another device.'
+      : 'Export your progress to keep a copy, or to move it to the website version or another computer.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'main', onclick: (e) => act(e.currentTarget, exportBackup) }, 'Export backup'),
+      importButton()));
+}
+
+async function exportBackup() {
+  const { backup } = await api('exportBackup', {});
+  const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const link = h('a', { href: URL.createObjectURL(file), download: `cp-practice-backup-${state.today}.json` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  statusEl.textContent = 'Backup downloaded.';
+}
+
+function importButton() {
+  const input = h('input', {
+    type: 'file', accept: '.json,application/json', hidden: true,
+    onchange: () => {
+      const [file] = input.files;
+      input.value = ''; // choosing the same file again still counts
+      if (file) act(button, () => importBackup(file));
+    },
+  });
+  const button = h('button', { type: 'button', onclick: () => input.click() }, 'Import backup');
+  return h('span', null, button, input);
+}
+
+async function importBackup(file) {
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch {
+    throw new Error('That file is not a backup from this app.');
+  }
+  if (state.configured && !confirm('Replace your progress here with the backup? What is here now will be lost unless you export it first.')) return;
+  state = await api('importBackup', { backup });
+  editing = revealed = null;
+  history.replaceState(null, '', '#today'); // unlike setting location.hash, this does not clear the message
+  showFlash(`Backup imported: ${plural(state.tasks.filter((t) => t.outcome).length, 'logged problem')}.`);
 }
 
 function googlePanel() {
@@ -601,7 +649,7 @@ function render() {
     main.replaceChildren(...[flashNote(), ...viewAuth()].filter(Boolean));
     return;
   }
-  accountEl.replaceChildren(h('span', null, state.user), h('button', { class: 'link', onclick: (e) => logout(e.currentTarget) }, 'Log out'));
+  accountEl.replaceChildren(...(local ? [] : [h('span', null, state.user), h('button', { class: 'link', onclick: (e) => logout(e.currentTarget) }, 'Log out')]));
   const view = Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'today';
   nav.replaceChildren(...(state.configured ? Object.entries(VIEWS).map(([id, name]) => h('a', { href: `#${id}`, 'aria-current': id === view && 'page' }, name)) : []));
   document.title = state.configured ? `${VIEWS[view]} · Daily problem` : 'Daily problem';

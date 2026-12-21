@@ -5,6 +5,9 @@ One Codeforces problem a day, chosen for the areas you most need to improve.
 Problems come from the public [Codeforces API](https://codeforces.com/apiHelp). This project is not
 affiliated with Codeforces.
 
+**Use it online:** https://lunar5395.github.io/cp-practice/ runs entirely in your browser, with no
+account. Or run it on your own computer, with accounts:
+
 ```
 npm start        # then open http://localhost:4321
 npm test
@@ -42,7 +45,23 @@ The focus is the area that best combines being below your average, being uncerta
 practised lately, and being common at your level. An area rests for three days after being the focus.
 The difficulty is your rating in that area, shifted by the Challenge setting.
 
+## The website version
+
+The GitHub Pages site is the same app with no server: it talks to Codeforces from your browser and
+keeps your progress in the browser's storage (IndexedDB).
+
+- There are no accounts: each browser is its own user.
+- Progress stays in that browser. Clearing the site's data erases it, and it does not sync between
+  devices. Use **Export backup** and **Import backup** in Settings to keep a copy or move it.
+- A backup exported from the version on your computer imports into the website, and the other way.
+
+`npm run build-site` builds it into `_site/`. The `Website` workflow builds and publishes it on every
+push to `main`, once **Settings → Pages → Source** is set to **GitHub Actions** in the repository.
+
 ## Accounts
+
+These apply to the version you run with `npm start`.
+
 
 Everyone logs in with a username and password, and each account has its own problems, ratings and
 history. The first account created on a server takes over any progress saved before accounts existed.

@@ -3,9 +3,11 @@ import { addDays, localDate } from './dates.js';
 import { OUTCOMES, baselineFromSolved, flatBaseline, overall, replay } from './rating.js';
 import { CHALLENGE, pick } from './picker.js';
 import { createCatalogue } from './catalogue.js';
+import { UserError } from './errors.js';
+import { makeBackup, readBackup } from './backup.js';
 import { CodeforcesError } from './codeforces.js';
 
-export class UserError extends Error {}
+export { UserError };
 
 const keyOf = (p) => `${p.contestId}${p.index}`;
 
@@ -203,5 +205,17 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
     };
   }
 
-  return Object.fromEntries(Object.entries({ open, setup, settings, start, swap, log, check }).map(([k, f]) => [k, exclusive(f)]));
+  async function exportBackup() {
+    const state = await load();
+    if (!state.settings) throw new UserError('There is no progress to export yet.');
+    return { backup: makeBackup(state, now()) };
+  }
+
+  /** Replaces all progress with a backup's. */
+  async function importBackup({ backup }) {
+    await save(readBackup(backup));
+    return open();
+  }
+
+  return Object.fromEntries(Object.entries({ open, setup, settings, start, swap, log, check, exportBackup, importBackup }).map(([k, f]) => [k, exclusive(f)]));
 }

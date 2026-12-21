@@ -15,18 +15,19 @@ const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/backend.js': ['backend.js', 'text/javascript; charset=utf-8'],
 };
-const ACTIONS = ['setup', 'settings', 'start', 'swap', 'log', 'check'];
+const ACTIONS = ['setup', 'settings', 'start', 'swap', 'log', 'check', 'exportBackup', 'importBackup'];
 const COOKIE = 'sid';
 const GOOGLE_COOKIE = 'g_state';
 const GOOGLE_CALLBACK = '/auth/google/callback';
 
-async function readJson(req) {
+async function readJson(req, limit) {
   req.setEncoding('utf8'); // keeps characters split across packets intact
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 100000) throw new UserError('That request is too large.');
+    if (body.length > limit) throw new UserError('That request is too large.');
   }
   try {
     const value = JSON.parse(body || '{}');
@@ -111,7 +112,7 @@ export function createHttp({ accounts, appFor, google = null, localOnly = true }
         if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return send(415, { error: 'Send JSON.' });
         const origin = req.headers.origin;
         if (origin && origin !== 'null' && new URL(origin).host !== host) return send(403, { error: 'Requests from other sites are refused.' });
-        body = await readJson(req);
+        body = await readJson(req, action === 'importBackup' ? 20e6 : 100000); // backups can be large
       } else if (req.method !== 'GET' || action !== 'state') {
         return send(404, { error: 'Not found.' });
       }

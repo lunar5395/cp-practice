@@ -3,7 +3,7 @@
 // afresh on each call, so the reset-password script can run beside the server.
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { UserError } from './app.js';
+import { UserError } from './errors.js';
 
 const hashPassword = promisify(scrypt);
 const DAY = 86400000;
