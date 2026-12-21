@@ -112,17 +112,43 @@ function mark(outcome, label) {
   const fill = OUTCOMES.find((o) => o[0] === outcome)?.[2];
   const a = 2 * Math.PI * (fill ?? 0);
   const r = 5;
-  return svg('svg', { class: `mark${fill === undefined ? ' empty' : ''}`, viewBox: '0 0 16 16', ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }) },
+  return svg('svg', { class: `mark ${fill === undefined ? 'empty' : fill >= 0.5 ? 'ok' : 'no'}`, viewBox: '0 0 16 16', ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }) },
     label && svg('title', null, label),
     svg('circle', { cx: 8, cy: 8, r: 7 }),
     fill === 1 ? svg('path', { d: 'M8 3a5 5 0 1 0 0 10A5 5 0 1 0 8 3z' })
       : fill > 0 ? svg('path', { d: `M8 8V${8 - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${8 + r * Math.sin(a)} ${8 - r * Math.cos(a)}z` }) : null);
 }
 
+// Codeforces rank colours and names, by rating.
+const RANKS = [[1200, 'gray', 'Newbie'], [1400, 'green', 'Pupil'], [1600, 'cyan', 'Specialist'], [1900, 'blue', 'Expert'],
+  [2100, 'violet', 'Candidate master'], [2300, 'orange', 'Master'], [2400, 'orange', 'International master'],
+  [2600, 'red', 'Grandmaster'], [3000, 'red', 'International grandmaster'], [Infinity, 'red', 'Legendary grandmaster']];
+const rank = (r) => RANKS.find(([top]) => r < top);
+const rated = (r, text = Math.round(r)) => h('span', { class: 'rated', style: { '--c': `var(--r-${rank(r)[1]})` } }, text);
+
 function difficulty(rating) {
-  const c = rating < 1200 ? 'gray' : rating < 1400 ? 'green' : rating < 1600 ? 'cyan' : rating < 1900 ? 'blue' : rating < 2100 ? 'violet' : rating < 2400 ? 'orange' : 'red';
-  return h('span', { class: 'diff', style: { '--c': `var(--r-${c})` } }, `Difficulty ${rating}`);
+  return h('span', { class: 'diff', style: { '--c': `var(--r-${rank(rating)[1]})` } }, `Difficulty ${rating}`);
 }
+
+function verdict(outcome) {
+  const kind = !outcome ? 'none' : outcome === 'solved' || outcome === 'hint' ? 'ok' : 'no';
+  return h('span', { class: `verdict ${kind}` }, mark(outcome), outcomeName(outcome));
+}
+
+const change = (before, after) => {
+  const d = Math.round(after) - Math.round(before);
+  return h('span', { class: d > 0 ? 'gain' : d < 0 ? 'loss' : null }, signed(d));
+};
+
+// A box with a caption, like the ones down the side of Codeforces.
+function box(title, opts, ...kids) {
+  const { heading = 'h2', ...attrs } = opts ?? {};
+  return h('section', { ...attrs, class: `roundbox${attrs.class ? ` ${attrs.class}` : ''}` },
+    title && h(heading, { class: 'caption' }, title), h('div', { class: 'inner' }, ...kids));
+}
+
+// A form row: the label on the left, the field and its help on the right.
+const field = (label, ...kids) => h('div', { class: 'field' }, label ?? h('span', { class: 'label', 'aria-hidden': 'true' }), ...kids);
 
 const radio = (name, value, checked, ...content) =>
   h('label', { class: 'choice' }, h('input', { type: 'radio', name, value, checked, required: true }), ...content);
@@ -136,7 +162,7 @@ function logForm(task, onCancel) {
     oninput: () => minutes.removeAttribute('data-started'),
   });
   followClock(minutes);
-  const found = h('p', { class: 'small muted', role: 'status' });
+  const found = h('p', { class: 'help', role: 'status' });
   const form = h('form', {
     class: 'log',
     onsubmit: (e) => {
@@ -151,31 +177,31 @@ function logForm(task, onCancel) {
       });
     },
   },
-  h('fieldset', null, h('legend', null, task.outcome ? 'Change how it went' : 'How did it go?'),
-    h('div', { class: 'choices outcomes' }, OUTCOMES.map(([id, name]) => radio('outcome', id, task.outcome === id, mark(id), h('span', null, name))))),
-  state.settings.handle && h('div', { class: 'row' },
-    h('button', {
-      type: 'button', class: 'link',
-      onclick: (e) => act(e.currentTarget, async () => {
-        const r = await api('check', { date: task.date });
-        if (r.minutes !== null) {
-          minutes.value = r.minutes;
-          minutes.removeAttribute('data-started');
-        }
-        const wrong = r.wrong ? ` after ${plural(r.wrong, 'failed attempt')}` : '';
-        found.textContent = r.accepted ? `Accepted on Codeforces${wrong}. Choose whether you needed a hint.`
-          : r.submitted ? `${plural(r.submitted, 'submission')} on Codeforces, none accepted yet.` : 'No submissions on Codeforces yet.';
-      }),
-    }, 'Check my submissions'),
+  field(h('span', { class: 'label', id: `outcome-${task.date}` }, 'Result:'),
+    h('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': `outcome-${task.date}` },
+      OUTCOMES.map(([id, name]) => radio('outcome', id, task.outcome === id, verdict(id))))),
+  field(h('label', { class: 'label', for: 'minutes' }, 'Minutes spent:'), minutes,
+    state.settings.handle && h('div', { class: 'row' },
+      h('button', {
+        type: 'button', class: 'link',
+        onclick: (e) => act(e.currentTarget, async () => {
+          const r = await api('check', { date: task.date });
+          if (r.minutes !== null) {
+            minutes.value = r.minutes;
+            minutes.removeAttribute('data-started');
+          }
+          const wrong = r.wrong ? ` after ${plural(r.wrong, 'failed attempt')}` : '';
+          found.textContent = r.accepted ? `Accepted on Codeforces${wrong}. Choose whether you needed a hint.`
+            : r.submitted ? `${plural(r.submitted, 'submission')} on Codeforces, none accepted yet.` : 'No submissions on Codeforces yet.';
+        }),
+      }, 'Check my submissions')),
     found),
-  h('div', { class: 'details' },
-    h('div', { class: 'fields' },
-      h('div', null, h('label', { class: 'label', for: 'minutes' }, 'Minutes spent'), minutes),
-      h('div', null, h('label', { class: 'label', for: 'notes' }, 'What would you want to remember?'),
-        h('textarea', { name: 'notes', id: 'notes', maxlength: 5000, placeholder: 'The key idea, a bug you hit, what to try next time' }, task.notes ?? ''))),
-    h('div', { class: 'row' },
-      h('button', { class: 'main', type: 'submit' }, 'Save result'),
-      onCancel && h('button', { type: 'button', onclick: onCancel }, 'Cancel'))));
+  field(h('label', { class: 'label', for: 'notes' }, 'Notes:'),
+    h('textarea', { name: 'notes', id: 'notes', maxlength: 5000 }, task.notes ?? ''),
+    h('p', { class: 'help' }, 'What would you want to remember? The key idea, a bug you hit, what to try next time.')),
+  field(null, h('div', { class: 'row' },
+    h('button', { class: 'main', type: 'submit' }, 'Save result'),
+    onCancel && h('button', { type: 'button', onclick: onCancel }, 'Cancel'))));
   return form;
 }
 
@@ -187,15 +213,13 @@ function followClock(input) {
   input.value = m <= MAX_SESSION ? m : '';
 }
 
-function changeList(task) {
-  return h('ul', { class: 'changes' }, task.changes.map((c) => {
-    const before = Math.round(c.before);
-    const after = Math.round(c.after);
-    return h('li', null,
-      h('span', { class: 'area' }, c.id === task.focus ? `${c.name} · focus` : c.name),
-      h('strong', null, after),
-      h('span', { class: 'delta' }, `${signed(after - before)} from ${before}`));
-  }));
+function changesTable(task) {
+  return h('table', { class: 'datatable changes' },
+    h('thead', null, h('tr', null, h('th', { class: 'left' }, 'Area'), h('th', null, 'Rating'), h('th', null, 'Change'))),
+    h('tbody', null, task.changes.map((c) => h('tr', null,
+      h('td', { class: 'left' }, c.name, c.id === task.focus && h('span', { class: 'muted' }, ' (focus)')),
+      h('td', { class: 'num' }, rated(c.after)),
+      h('td', { class: 'num' }, change(c.before, c.after))))));
 }
 
 // The last four weeks as a calendar, Monday first, ending with this week.
@@ -214,50 +238,48 @@ function calendar() {
     }));
 }
 
-function sidebar() {
-  const weakest = [...state.skills].sort((a, b) => a.rating - b.rating).slice(0, 3);
-  const top = Math.max(...state.skills.map((s) => s.rating));
+function sidebar(view) {
+  const t = state.task;
+  const weakest = [...state.skills].sort((a, b) => a.rating - b.rating).slice(0, 5);
+  const logged = state.tasks.filter((x) => x.outcome).length;
+  const monthAgo = state.timeline.filter((p) => p.date <= addDaysLocal(state.today, -30)).at(-1) ?? state.timeline[0];
   return h('aside', { class: 'side' },
-    h('div', { class: 'panel' },
-      h('p', { class: 'stat' }, h('span', { class: 'big' }, state.streak), h('span', { class: 'unit' }, state.streak === 1 ? 'day in a row' : 'days in a row')),
-      calendar()),
-    trendCard(),
-    h('div', { class: 'panel' },
-      h('h2', null, 'Weakest areas'),
-      h('ul', { class: 'weak' }, weakest.map((s) => h('li', null,
-        h('span', null, s.name), h('strong', null, Math.round(s.rating)),
-        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.max(4, (s.rating / top) * 100)}%` } }))))),
-      h('a', { href: '#skills' }, 'All 13 areas')));
+    view !== 'today' && t && box('Today’s problem', null,
+      h('a', { href: '#today' }, t.name),
+      h('p', { class: 'small' }, difficulty(t.rating), ' · ', t.outcome ? verdict(t.outcome) : t.startedAt ? 'Started' : 'Not started yet')),
+    box('You', null,
+      h('dl', { class: 'info' },
+        h('dt', null, 'Rating:'), h('dd', null, rated(state.overall), ` (${rank(state.overall)[2]})`),
+        monthAgo && state.timeline.length > 1 && [h('dt', null, '30 days:'), h('dd', null, change(monthAgo.overall, state.overall))],
+        h('dt', null, 'Streak:'), h('dd', null, plural(state.streak, 'day')),
+        h('dt', null, 'Logged:'), h('dd', null, plural(logged, 'problem'))),
+      spark()),
+    box('Last four weeks', null, calendar(),
+      h('ul', { class: 'legend' }, OUTCOMES.map(([id, name]) => h('li', null, mark(id), name)))),
+    box('Weakest areas', { class: 'flush' },
+      h('table', { class: 'datatable' },
+        h('thead', null, h('tr', null, h('th', { class: 'left' }, 'Area'), h('th', null, 'Rating'))),
+        h('tbody', null, weakest.map((s) => h('tr', null, h('td', { class: 'left' }, s.name), h('td', { class: 'num' }, rated(s.rating)))))),
+      h('p', { class: 'after small' }, h('a', { href: '#skills' }, 'All 13 areas →'))));
 }
 
-function trendCard() {
+function spark() {
   const points = state.timeline.map((p) => p.overall);
-  const now = Math.round(state.overall);
-  const monthAgo = state.timeline.filter((p) => p.date <= addDaysLocal(state.today, -30)).at(-1) ?? state.timeline[0];
-  const change = now - Math.round(monthAgo.overall);
-  let chart = null;
-  if (points.length >= 2) {
-    const W = 280, H = 56, lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1;
-    const x = (i) => (i / (points.length - 1)) * W;
-    const y = (v) => 4 + (1 - (v - lo) / span) * (H - 8);
-    const line = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-    chart = svg('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `Overall rating went from ${Math.round(points[0])} to ${now}` },
-      svg('path', { class: 'area', d: `${line}L${W} ${H}L0 ${H}Z` }),
-      svg('path', { class: 'line', d: line, 'vector-effect': 'non-scaling-stroke' }));
-  }
-  return h('div', { class: 'panel' },
-    h('h2', null, 'Overall rating'),
-    h('p', { class: 'stat' }, h('span', { class: 'big' }, now),
-      state.timeline.length > 1 && h('span', { class: 'unit' }, `${signed(change)} in 30 days`)),
-    chart);
+  if (points.length < 2) return null;
+  const W = 280, H = 44, lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1;
+  const line = points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * W).toFixed(1)} ${(3 + (1 - (v - lo) / span) * (H - 6)).toFixed(1)}`).join('');
+  return svg('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `Overall rating went from ${Math.round(points[0])} to ${Math.round(points.at(-1))}` },
+    svg('path', { class: 'line', d: line, 'vector-effect': 'non-scaling-stroke' }));
 }
+
+
 
 function viewToday() {
   const t = state.task;
   if (!t) {
-    return [h('section', { class: 'panel hero' }, h('h1', null, 'No problem yet today'),
+    return [box('No problem yet today', { heading: 'h1' },
       h('p', null, state.notice ?? 'The problem list could not be loaded.'),
-      h('div', null, h('button', { class: 'main big', onclick: (e) => act(e.currentTarget, refresh) }, 'Try again')))];
+      h('button', { class: 'main', onclick: (e) => act(e.currentTarget, refresh) }, 'Try again'))];
   }
   const topicShown = t.outcome || !state.settings.hideTopic || revealed === t.date;
   const unlogged = state.tasks.find((x) => x.date < t.date);
@@ -272,20 +294,18 @@ function viewToday() {
     }).catch(() => {});
   };
 
-  const done = t.outcome && editing !== t.date;
-  const hero = h('article', { class: 'panel hero' },
-    h('p', { class: 'date' }, dateText(t.date, { weekday: 'long', day: 'numeric', month: 'long' })),
+  const problem = box(`Problem for ${dateText(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}`, { class: 'problem' },
     h('h1', null, t.name),
     h('ul', { class: 'facts' },
+      h('li', null, 'Codeforces ', h('span', { class: 'mono' }, t.key)),
       h('li', null, difficulty(t.rating)),
-      h('li', { class: 'chip' }, 'Codeforces ', h('span', { class: 'mono' }, t.key)),
-      !t.outcome && h('li', { class: 'chip' }, `${Math.round(t.chance * 100)}% chance you solve it`)),
+      !t.outcome && h('li', null, `${Math.round(t.chance * 100)}% chance you solve it`)),
     topicShown
       ? h('p', { class: 'why' }, t.why, ' ', h('span', { class: 'muted' }, `Topics: ${t.tags.join(', ')}.`))
-      : h('p', { class: 'why' }, 'The topic is hidden because it can give away the approach.'),
+      : h('p', { class: 'why muted' }, 'The topic is hidden because it can give away the approach.'),
     h('div', { class: 'row' },
       h('a', {
-        class: `button big${t.outcome ? '' : ' main'}`, href: t.url, target: '_blank', rel: 'noopener',
+        class: `button${t.outcome ? '' : ' main'}`, href: t.url, target: '_blank', rel: 'noopener',
         onclick: begin,
         onauxclick: (e) => { if (e.button === 1) begin(); },
       }, t.startedAt || t.outcome ? 'Open on Codeforces' : 'Start on Codeforces'),
@@ -293,21 +313,20 @@ function viewToday() {
       !t.outcome && t.swaps < 1 && h('button', {
         onclick: (e) => act(e.currentTarget, async () => { state = await api('swap', { date: t.date }); revealed = null; render(); statusEl.textContent = 'Problem swapped.'; }),
       }, 'I know this one, swap it')),
-    t.startedAt && !t.outcome && h('p', { class: 'timer', id: 'elapsed' }, elapsedText(minutesSince(t.startedAt))),
-    h('hr', { class: 'divider' }),
-    done
-      ? h('div', { class: 'result' },
-        h('div', { class: 'result-head' }, mark(t.outcome),
-          h('div', null, h('h2', null, outcomeName(t.outcome)), t.minutes != null && h('p', { class: 'muted' }, `in ${plural(t.minutes, 'minute')}`))),
-        changeList(t),
-        t.notes && h('blockquote', { class: 'notes' }, t.notes),
-        h('div', { class: 'row' }, h('button', { onclick: () => { editing = t.date; render(); } }, 'Edit result'),
-          h('span', { class: 'muted', id: 'next' }, nextText())))
-      : logForm(t, t.outcome && (() => { editing = null; render(); })));
+    t.startedAt && !t.outcome && h('p', { id: 'elapsed' }, elapsedText(minutesSince(t.startedAt))));
+
+  const log = t.outcome && editing !== t.date
+    ? box('Your result', null,
+      h('div', { class: 'result-head' }, verdict(t.outcome), t.minutes != null && h('span', { class: 'muted' }, `in ${plural(t.minutes, 'minute')}`)),
+      changesTable(t),
+      t.notes && h('blockquote', { class: 'notes' }, t.notes),
+      h('div', { class: 'row' }, h('button', { onclick: () => { editing = t.date; render(); } }, 'Edit result'),
+        h('span', { class: 'muted', id: 'next' }, nextText())))
+    : box(t.outcome ? 'Edit your result' : 'Log your result', null, logForm(t, t.outcome && (() => { editing = null; render(); })));
 
   return [state.notice && h('p', { class: 'notice' }, state.notice),
     unlogged?.startedAt && !unlogged.outcome && h('p', { class: 'notice' }, `You started ${unlogged.name} on ${dateText(unlogged.date)} but have not logged it. `, h('a', { href: '#history' }, 'Log it in History')),
-    h('div', { class: 'today' }, hero, sidebar())];
+    problem, log];
 }
 
 // "Next problem in 6 h 12 min": the time left until local midnight.
@@ -365,53 +384,50 @@ function viewSkills() {
 
   const logged = state.tasks.filter((t) => t.outcome);
   const alone = logged.filter((t) => t.outcome === 'solved').length;
-  const tile = (label, value, accent) => h('div', { class: `tile${accent ? ' accent' : ''}` }, h('p', { class: 'label' }, label), h('p', { class: 'value' }, value));
+  const best = state.timeline.length ? Math.max(...state.timeline.map((p) => p.overall)) : state.overall;
   return [
-    h('section', { class: 'page-head' },
-      h('h1', null, 'Skills'),
-      h('p', null, 'Ratings use the Codeforces difficulty scale: at 1400 in an area, you should solve about half of its 1400 problems. Weakest areas come first.')),
-    h('div', { class: 'tiles' },
-      tile('Overall rating', Math.round(state.overall), true),
-      tile('Problems logged', logged.length),
-      tile('Solved on your own', logged.length ? `${Math.round((alone / logged.length) * 100)}%` : '–'),
-      tile('Days in a row', state.streak)),
-    h('div', { class: 'panel' },
-      h('h2', { style: { 'margin-bottom': '14px' } }, 'By area'),
-      h('table', { class: 'skills' },
-        h('thead', null, h('tr', null, h('th', null, 'Area'),
+    h('h1', { class: 'page-title' }, 'Skills'),
+    box(null, null,
+      h('dl', { class: 'info' },
+        h('dt', null, 'Overall rating:'), h('dd', null, rated(state.overall), ` (${rank(state.overall)[2]}), best `, rated(best)),
+        h('dt', null, 'Problems logged:'), h('dd', null, logged.length),
+        h('dt', null, 'Solved on your own:'), h('dd', null, logged.length ? `${Math.round((alone / logged.length) * 100)}% (${alone} of ${logged.length})` : '–'),
+        h('dt', null, 'Streak:'), h('dd', null, plural(state.streak, 'day'))),
+      h('p', { class: 'muted' }, 'Ratings use the Codeforces difficulty scale: at 1400 in an area, you should solve about half of its 1400 problems.')),
+    box('Rating by area', { class: 'flush' },
+      h('div', { class: 'scroll' }, h('table', { class: 'datatable skills' },
+        h('thead', null, h('tr', null, h('th', { class: 'left' }, 'Area'),
           h('th', { class: 'plot' }, h('div', { class: 'ticks', 'aria-hidden': 'true' }, ticks.map((v) => h('span', { class: v === lo ? 'first' : v === hi ? 'last' : null, style: { left: at(v) } }, v)))),
-          h('th', { class: 'num' }, 'Rating'), h('th', { class: 'num tries' }, 'Days as focus'))),
+          h('th', null, 'Rating'), h('th', { class: 'tries' }, 'Days as focus'))),
         h('tbody', null, rows.map((s) => {
           const text = `${s.name}: likely between ${Math.round(s.rating - s.rd)} and ${Math.round(s.rating + s.rd)}`;
-          return h('tr', null, h('td', null, s.name),
+          return h('tr', null, h('td', { class: 'left' }, s.name),
             h('td', { class: 'plot' }, h('div', { class: 'track', role: 'img', 'aria-label': text, title: text },
               h('span', { class: 'axis' }),
               h('span', { class: 'avg', style: { left: at(state.overall) } }),
               h('span', { class: 'range', style: { left: at(s.rating - s.rd), width: `${((2 * s.rd) / (hi - lo)) * 100}%` } }),
               h('span', { class: 'dot', style: { left: at(s.rating) } }))),
-            h('td', { class: 'num' }, Math.round(s.rating)),
+            h('td', { class: 'num' }, rated(s.rating)),
             h('td', { class: 'num tries' }, s.count));
-        }))),
-      h('p', { class: 'small muted', style: { 'margin-top': '16px' } }, `The band is the likely range and narrows as you log results. The dashed line is your average, ${Math.round(state.overall)}.`)),
+        })))),
+      h('p', { class: 'after small muted' }, `Weakest areas first. The band is the likely range and narrows as you log results; the dashed line is your average, ${Math.round(state.overall)}.`)),
     progress(),
   ];
 }
 
 function progress() {
   if (state.timeline.length < 3) {
-    return h('section', { class: 'panel stack' }, h('h2', null, 'Progress'), h('p', { class: 'muted' }, 'A chart of your rating appears here after two logged problems.'));
+    return box('Rating graph', null, h('p', { class: 'muted' }, 'A graph of your rating appears here after two logged problems.'));
   }
-  const pick = h('select', { id: 'area', class: 'inline', onchange: (e) => { chartSkill = e.target.value; box.replaceChildren(...lineChart(box.clientWidth)); } },
+  const pick = h('select', { id: 'area', class: 'inline', onchange: (e) => { chartSkill = e.target.value; graph.replaceChildren(...lineChart(graph.clientWidth)); } },
     h('option', { value: 'overall', selected: chartSkill === 'overall' }, 'Overall'),
     state.skills.map((s) => h('option', { value: s.id, selected: chartSkill === s.id }, s.name)));
-  const box = h('div', { class: 'stack wide', style: { width: '100%' } });
-  const section = h('section', { class: 'panel stack wide' },
-    h('div', { class: 'row', style: { 'justify-content': 'space-between' } }, h('h2', null, 'Progress'),
-      h('div', { class: 'row' }, h('label', { class: 'label', for: 'area', style: { margin: 0 } }, 'Rating to show'), pick)),
-    box);
-  // Drawn once the card is on screen, at the card's own width.
-  requestAnimationFrame(() => box.replaceChildren(...lineChart(box.clientWidth)));
-  return section;
+  const graph = h('div', { class: 'chart-box' });
+  // Drawn once the box is on screen, at the box's own width.
+  requestAnimationFrame(() => graph.replaceChildren(...lineChart(graph.clientWidth)));
+  return box('Rating graph', null,
+    h('div', { class: 'row' }, h('label', { class: 'label', for: 'area' }, 'Rating to show:'), pick),
+    graph);
 }
 
 function lineChart(width = main.clientWidth - 80) {
@@ -463,10 +479,16 @@ function lineChart(width = main.clientWidth - 80) {
       if (by) { e.preventDefault(); show(index + by); }
     },
   },
+  RANKS.map(([top, colour], i) => {
+    const bottom = i ? RANKS[i - 1][0] : 0;
+    const a = Math.min(top, hi), b = Math.max(bottom, lo);
+    return a > b && svg('rect', { class: 'band', x: L, width: W - L - R, y: y(a), height: y(b) - y(a), fill: `var(--r-${colour})` });
+  }),
   ticks.map((v) => [svg('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, v)]),
   svg('text', { x: L, y: H - 6 }, dateText(data[0].date, { day: 'numeric', month: 'short' })),
   t1 > t0 && svg('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, dateText(end.date, { day: 'numeric', month: 'short' })),
   svg('path', { class: 'line', d: data.map((d, i) => `${i ? 'L' : 'M'}${x(d.date).toFixed(1)} ${y(d.v).toFixed(1)}`).join('') }),
+  data.length <= 90 && data.slice(0, -1).map((d) => svg('circle', { class: 'day', r: 2.5, cx: x(d.date), cy: y(d.v) })),
   svg('circle', { class: 'pt', r: 4, cx: x(end.date), cy: y(end.v) }),
   svg('text', { x: x(end.date) + 10, y: y(end.v) + 4 }, Math.round(end.v)),
   cross, dot);
@@ -481,24 +503,30 @@ function lineChart(width = main.clientWidth - 80) {
 
 function viewHistory() {
   const past = state.tasks.filter((t) => t.outcome || t.date !== state.today);
-  const head = h('section', { class: 'page-head' }, h('h1', null, 'History'),
-    past.length > 0 && h('p', null, `${plural(past.filter((t) => t.outcome).length, 'problem')} logged. Your notes stay with each one.`));
+  const title = h('h1', { class: 'page-title' }, 'History');
   if (!past.length) {
-    return [head, h('div', { class: 'panel stack' }, h('p', null, 'Problems you log show up here with your notes.'),
+    return [title, box('Logged problems', null, h('p', null, 'Problems you log show up here with your notes.'),
       h('a', { class: 'button main', href: '#today' }, 'Go to today’s problem'))];
   }
-  return [head, h('div', { class: 'entries' }, past.map((t) => h('article', { class: 'entry' },
-    h('div', { class: 'when' }, h('span', { class: 'day' }, dateText(t.date, { day: 'numeric' })), h('span', null, dateText(t.date, { month: 'short' })),
-      h('span', null, dateText(t.date, { weekday: 'short' }))),
-    h('h2', null, h('a', { href: t.url, target: '_blank', rel: 'noopener' }, t.name)),
-    h('div', { class: 'row' },
-      h('span', { class: 'outcome' }, mark(t.outcome), outcomeName(t.outcome), t.minutes != null && h('span', { class: 'muted' }, `· ${t.minutes} min`)),
-      difficulty(t.rating)),
-    t.outcome && h('p', { class: 'moved' }, t.changes.map((c) => `${c.name} ${signed(Math.round(c.after) - Math.round(c.before))}`).join(' · ')),
-    t.notes && editing !== t.date && h('p', { class: 'notes' }, t.notes),
-    editing === t.date
-      ? h('div', { class: 'panel' }, logForm(t, () => { editing = null; render(); }))
-      : h('div', null, h('button', { class: 'link', onclick: () => { editing = t.date; render(); } }, t.outcome ? 'Edit result' : 'Log result')))))];
+  const rows = past.map((t) => {
+    const row = h('tr', { class: 'entry' },
+      h('td', { class: 'num' }, dateText(t.date, { day: 'numeric', month: 'short' })),
+      h('td', null, h('a', { href: t.url, target: '_blank', rel: 'noopener' }, t.name),
+        t.notes && editing !== t.date && h('p', { class: 'notes' }, t.notes)),
+      h('td', { class: 'c-diff num' }, rated(t.rating)),
+      h('td', null, verdict(t.outcome),
+        editing !== t.date && h('div', null, h('button', { class: 'link small', onclick: () => { editing = t.date; render(); } }, t.outcome ? 'Edit result' : 'Log result'))),
+      h('td', { class: 'c-time num' }, t.minutes != null ? `${t.minutes} min` : ''),
+      h('td', { class: 'c-change' }, t.outcome && t.changes.map((c) => h('div', { class: 'moved' }, `${c.name} `, change(c.before, c.after)))));
+    return editing === t.date
+      ? [row, h('tr', { class: 'edit-row' }, h('td', { colspan: 6 }, logForm(t, () => { editing = null; render(); })))]
+      : row;
+  });
+  return [title, box(`Logged problems (${past.filter((t) => t.outcome).length})`, { class: 'flush' },
+    h('div', { class: 'scroll' }, h('table', { class: 'datatable history' },
+      h('thead', null, h('tr', null, h('th', null, 'When'), h('th', { class: 'left' }, 'Problem'), h('th', { class: 'c-diff' }, 'Difficulty'),
+        h('th', null, 'Result'), h('th', { class: 'c-time' }, 'Time'), h('th', { class: 'c-change' }, 'Rating change'))),
+      h('tbody', null, rows))))];
 }
 
 /* ---------- Settings and setup ---------- */
@@ -523,49 +551,45 @@ function accountForm(submitLabel) {
       });
     },
   },
-  h('div', null, h('label', { class: 'label', for: 'handle' }, 'Codeforces handle (optional)'),
+  field(h('label', { class: 'label', for: 'handle' }, 'Codeforces handle:'),
     h('input', { type: 'text', name: 'handle', id: 'handle', value: s.handle, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-describedby': 'handle-help' }),
-    h('p', { class: 'help', id: 'handle-help' }, 'Used to read your public submissions, so you start at the right level and never get a problem you have solved.')),
-  h('div', null, h('label', { class: 'label', for: 'level' }, 'Your level'),
+    h('p', { class: 'help', id: 'handle-help' }, 'Optional. Used to read your public submissions, so you start at the right level and never get a problem you have solved.')),
+  field(h('label', { class: 'label', for: 'level' }, 'Your level:'),
     h('select', { name: 'level', id: 'level', 'aria-describedby': 'level-help' }, LEVELS.map(([v, name]) => h('option', { value: v, selected: (s.level ?? 1200) === v }, name))),
     h('p', { class: 'help', id: 'level-help' }, 'If your handle has a rating, that is used instead.')),
-  h('div', null, h('button', { class: 'main', type: 'submit' }, submitLabel)));
+  field(null, h('button', { class: 'main', type: 'submit' }, submitLabel)));
   return form;
 }
 
 // What the circles mean, shown before there is any history.
-const legend = () => h('ul', { class: 'legend' }, OUTCOMES.map(([id, name]) => h('li', null, mark(id), name)));
 
 function viewSetup() {
-  return [h('div', { class: 'intro' },
-    h('section', { class: 'pitch' },
-      h('h1', null, 'One problem a day, aimed at your weak spots'),
-      h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 13 areas and uses it to choose tomorrow’s.'),
-      legend()),
-    h('div', null,
-      h('div', { class: 'panel' }, h('h2', { style: { 'margin-bottom': '20px' } }, 'Where are you starting?'), accountForm('Get today’s problem')),
-      h('section', { class: 'panel stack' }, h('h2', null, 'Moving from another device?'),
-        h('p', { class: 'muted' }, 'If you exported a backup elsewhere, import it here to carry on where you left off.'),
-        importButton())))];
+  return [h('div', { class: 'narrow' },
+    h('h1', { class: 'page-title' }, 'One problem a day, aimed at your weak spots'),
+    h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 13 areas and uses it to choose tomorrow’s.'),
+    box('Where are you starting?', null, accountForm('Get today’s problem')),
+    box('Moving from another device?', null,
+      h('p', null, 'If you exported a backup elsewhere, import it here to carry on where you left off.'),
+      importButton()))];
 }
 
 function viewSettings() {
   const s = state.settings;
   const src = state.source;
   const save = (body) => (e) => act(e.currentTarget, async () => { state = await api('settings', body(e)); statusEl.textContent = 'Saved.'; });
-  return [h('section', { class: 'page-head' }, h('h1', null, 'Settings')),
-    h('div', { class: 'panel stack wide' },
+  return [h('h1', { class: 'page-title' }, 'Settings'),
+    box('Problems', null,
       h('fieldset', { onchange: (e) => save(() => ({ challenge: e.target.value }))({ currentTarget: e.currentTarget }) },
-        h('legend', null, h('h2', null, 'Challenge')),
-        h('div', { class: 'choices' }, CHALLENGES.map(([id, name, text]) => radio('challenge', id, s.challenge === id, h('span', null, name, h('br'), h('span', { class: 'small muted' }, text)))))),
-      h('p', { class: 'small muted' }, 'Applies from your next problem.'),
+        h('legend', { class: 'label' }, 'Challenge:'),
+        h('div', { class: 'choices' }, CHALLENGES.map(([id, name, text]) => radio('challenge', id, s.challenge === id, h('span', null, name, ' ', h('span', { class: 'desc' }, `– ${text.toLowerCase()}`)))))),
+      h('p', { class: 'help' }, 'Applies from your next problem.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.hideTopic, onchange: (e) => save(() => ({ hideTopic: e.target.checked }))(e) }),
         'Hide the topic until I ask for it or log a result')),
-    h('div', { class: 'panel stack' }, h('h2', null, 'Starting level'),
+    box('Starting level', null,
       h('p', null, src.kind === 'codeforces'
         ? `Set from ${plural(src.solved, 'solved problem')} on Codeforces${src.rating ? ` and your rating of ${src.rating}` : ''}.`
         : `Set to ${src.level} in every area.`),
-      h('p', { class: 'small muted' }, 'Saving here resets the starting point. Your logged results are kept and applied on top.'),
+      h('p', { class: 'help' }, 'Saving here resets the starting point. Your logged results are kept and applied on top.'),
       accountForm('Save starting level')),
     backupPanel(),
     !local && googlePanel(),
@@ -586,17 +610,17 @@ function passwordPanel() {
   },
   h('input', { type: 'text', name: 'username', value: state.user, autocomplete: 'username', hidden: true, tabindex: -1 }),
   !has && h('p', null, `You log in with Google. Set a password to also log in with your username, ${state.user}.`),
-  has && h('div', null, h('label', { class: 'label', for: 'current' }, 'Current password'),
+  has && field(h('label', { class: 'label', for: 'current' }, 'Current password:'),
     h('input', { type: 'password', name: 'current', id: 'current', autocomplete: 'current-password', required: true })),
-  h('div', null, h('label', { class: 'label', for: 'new-password' }, 'New password'),
+  field(h('label', { class: 'label', for: 'new-password' }, 'New password:'),
     h('input', { type: 'password', name: 'password', id: 'new-password', autocomplete: 'new-password', minlength: 8, required: true, 'aria-describedby': 'new-help' }),
     h('p', { class: 'help', id: 'new-help' }, 'At least 8 characters.')),
-  h('div', null, h('button', { class: 'main', type: 'submit' }, has ? 'Change password' : 'Set password')));
-  return h('div', { class: 'panel stack wide' }, h('h2', null, 'Password'), form);
+  field(null, h('button', { class: 'main', type: 'submit' }, has ? 'Change password' : 'Set password')));
+  return box('Password', null, form);
 }
 
 function backupPanel() {
-  return h('div', { class: 'panel stack' }, h('h2', null, 'Backup'),
+  return box('Backup', null,
     h('p', null, local
       ? 'Your progress is saved in this browser only. Clearing this site’s data erases it, and other devices do not see it. Export a backup now and then, and import it to move to another device.'
       : 'Export your progress to keep a copy, or to move it to the website version or another computer.'),
@@ -646,12 +670,12 @@ async function importBackup(file) {
 function googlePanel() {
   const linked = state.account.google;
   if (!linked && !state.googleAvailable) return null;
-  return h('div', { class: 'panel stack' }, h('h2', null, 'Google'),
+  return box('Google', null,
     linked
       ? h('p', null, `Connected to ${linked}. You can log in with it.`)
       : h('p', null, 'Connect a Google account to log in with it as well as your password.'),
-    linked && !state.account.password && h('p', { class: 'small muted' }, 'To disconnect it, set a password first.'),
-    h('div', null, linked
+    linked && !state.account.password && h('p', { class: 'help' }, 'To disconnect it, set a password first.'),
+    linked
       ? h('button', {
         disabled: !state.account.password,
         onclick: (e) => act(e.currentTarget, async () => {
@@ -660,7 +684,7 @@ function googlePanel() {
           showFlash('Google account disconnected.');
         }),
       }, 'Disconnect Google')
-      : h('button', { class: 'main', onclick: (e) => act(e.currentTarget, () => goToGoogle('link')) }, 'Connect Google account')));
+      : h('button', { class: 'main', onclick: (e) => act(e.currentTarget, () => goToGoogle('link')) }, 'Connect Google account'));
 }
 
 async function goToGoogle(mode) {
@@ -691,31 +715,26 @@ function viewAuth() {
       });
     },
   },
-  h('div', null, h('label', { class: 'label', for: 'username' }, 'Username'),
+  field(h('label', { class: 'label', for: 'username' }, 'Username:'),
     h('input', { type: 'text', name: 'username', id: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true,
       ...(signup && { minlength: 3, maxlength: 30, pattern: '[A-Za-z0-9_.\\-]+', 'aria-describedby': 'username-help' }) }),
     signup && h('p', { class: 'help', id: 'username-help' }, '3 to 30 letters, digits, dots, dashes or underscores.')),
-  h('div', null, h('label', { class: 'label', for: 'password' }, 'Password'),
+  field(h('label', { class: 'label', for: 'password' }, 'Password:'),
     h('input', { type: 'password', name: 'password', id: 'password', autocomplete: signup ? 'new-password' : 'current-password', required: true,
       ...(signup && { minlength: 8, 'aria-describedby': 'password-help' }) }),
     signup && h('p', { class: 'help', id: 'password-help' }, 'At least 8 characters.')),
-  h('div', { class: 'row' }, h('button', { class: 'main', type: 'submit' }, signup ? 'Create account' : 'Log in'),
+  field(null, h('div', { class: 'row' }, h('button', { class: 'main', type: 'submit' }, signup ? 'Create account' : 'Log in'),
     auth.signups && !auth.first && h('button', { type: 'button', class: 'link', onclick: () => { auth.mode = signup ? 'login' : 'signup'; auth.notice = null; render(); } },
-      signup ? 'I already have an account' : 'Create an account')));
-  const googleButton = auth.google && h('div', { class: 'stack wide' },
-    h('button', { type: 'button', onclick: (e) => act(e.currentTarget, () => goToGoogle('login')) }, 'Continue with Google'),
-    h('p', { class: 'or' }, 'or with a username'));
-  return [
+      signup ? 'I already have an account' : 'Create an account'))));
+  return [h('div', { class: 'narrow' },
     auth.notice && h('p', { class: 'notice' }, auth.notice),
-    h('div', { class: 'intro' },
-      h('section', { class: 'pitch' },
-        h('p', { class: 'headline' }, 'One problem a day, aimed at your weak spots'),
-        h('p', null, auth.first
-          ? 'This is the first account on this server. If you used the app before accounts were added, your progress moves into it.'
-          : 'Log in to see today’s problem and how your skills are moving.'),
-        legend()),
-      h('div', { class: 'panel stack wide' }, h('h1', { class: 'form-title' }, signup ? 'Create an account' : 'Log in'), googleButton, form)),
-  ];
+    h('p', null, auth.first
+      ? 'This is the first account on this server. If you used the app before accounts were added, your progress moves into it.'
+      : 'One problem a day, aimed at your weak spots. Log in to see today’s problem.'),
+    box(signup ? 'Create an account' : 'Log in', { heading: 'h1', class: 'auth-box' },
+      auth.google && h('button', { type: 'button', onclick: (e) => act(e.currentTarget, () => goToGoogle('login')) }, 'Continue with Google'),
+      auth.google && h('p', { class: 'or' }, 'or with a username'),
+      form))];
 }
 
 async function logout(button) {
@@ -740,13 +759,18 @@ function render() {
     return;
   }
   const view = Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'today';
-  accountEl.replaceChildren(
-    ...(state.configured && state.streak && view !== 'today' ? [h('span', { class: 'chip' }, plural(state.streak, 'day'), ' in a row')] : []),
-    ...(local ? [] : [h('span', null, state.user), h('button', { class: 'link', onclick: (e) => logout(e.currentTarget) }, 'Log out')]));
+  accountEl.replaceChildren(...(local ? [] : [h('span', { class: 'user' }, state.user), h('span', { class: 'sep', 'aria-hidden': 'true' }, '|'),
+    h('button', { class: 'link', onclick: (e) => logout(e.currentTarget) }, 'Log out')]));
   nav.replaceChildren(...(state.configured ? Object.entries(VIEWS).map(([id, name]) => h('a', { href: `#${id}`, 'aria-current': id === view && 'page' }, name)) : []));
   document.title = state.configured ? `${VIEWS[view]} · Daily problem` : 'Daily problem';
-  const body = !state.configured ? viewSetup() : { today: viewToday, skills: viewSkills, history: viewHistory, settings: viewSettings }[view]();
-  main.replaceChildren(...[flashNote(), ...body].filter(Boolean));
+  if (!state.configured) {
+    main.replaceChildren(...[flashNote(), ...viewSetup()].filter(Boolean));
+    return;
+  }
+  const body = { today: viewToday, skills: viewSkills, history: viewHistory, settings: viewSettings }[view]();
+  main.replaceChildren(h('div', { class: 'layout' },
+    h('div', { class: 'content' }, flashNote(), ...body),
+    sidebar(view)));
 }
 
 const flashNote = () => flash && h('p', { class: 'notice', role: 'status' }, flash);

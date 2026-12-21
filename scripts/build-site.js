@@ -12,7 +12,7 @@ const SHARED = ['app.js', 'backup.js', 'catalogue.js', 'codeforces.js', 'dates.j
 
 await rm(out, { recursive: true, force: true });
 await mkdir(join(out, 'src'), { recursive: true });
-for (const f of ['index.html', 'app.js', 'style.css', 'fonts']) await cp(join(root, 'public', f), join(out, f), { recursive: true });
+for (const f of ['index.html', 'app.js', 'style.css']) await cp(join(root, 'public', f), join(out, f));
 for (const f of ['backend.js', 'storage.js']) await cp(join(root, 'web', f), join(out, f));
 for (const f of SHARED) await cp(join(root, 'src', f), join(out, 'src', f));
 

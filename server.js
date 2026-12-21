@@ -17,7 +17,6 @@ const FILES = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/backend.js': ['backend.js', 'text/javascript; charset=utf-8'],
 };
-for (const f of ['inter-latin', 'inter-latin-ext', 'inter-tight-latin', 'inter-tight-latin-ext']) FILES[`/fonts/${f}.woff2`] = [`fonts/${f}.woff2`, 'font/woff2'];
 const ACTIONS = ['setup', 'settings', 'start', 'swap', 'log', 'check', 'exportBackup', 'importBackup'];
 const COOKIE = 'sid';
 const GOOGLE_COOKIE = 'g_state';

@@ -116,9 +116,3 @@ Everything is in the `data` folder: `users.json` (usernames, password hashes but
 passwords, and connected Google account ids), `sessions.json`, and one folder per account under `users/` with its progress. Copy the
 whole folder to back up or move it. The app only contacts codeforces.com, and sends it nothing but
 Codeforces handles, and Google only for Google sign-in.
-
-## Credits
-
-The page uses the fonts [Inter](https://github.com/rsms/inter) and
-[Inter Tight](https://github.com/rsms/inter-tight), under the SIL Open Font License
-(copies in `public/fonts`).
