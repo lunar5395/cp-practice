@@ -1,0 +1,13 @@
+# Your progress, accounts, password hashes and login sessions
+data/
+
+# Settings with secrets (Google client secret). Only the template is published.
+.env
+.env.*
+!.env.example
+
+node_modules/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

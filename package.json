@@ -1,0 +1,15 @@
+{
+  "name": "cp-practice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One competitive programming problem a day, chosen for the areas you need to improve.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "reset-password": "node scripts/reset-password.js"
+  }
+}
