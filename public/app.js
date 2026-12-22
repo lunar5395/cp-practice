@@ -5,7 +5,9 @@ const OUTCOMES = [
   ['hint', 'Solved with a hint', 0.5],
   ['editorial', 'Read the editorial', 0.25],
   ['failed', 'Could not solve it', 0],
+  ['untried', 'Did not try', null], // closes the day; no rating moves
 ];
+const tried = (t) => t.outcome && t.outcome !== 'untried';
 const LEVELS = [
   [800, 'New to competitive programming (800)'], [1000, 'Solved a few easy problems (1000)'],
   [1200, 'Comfortable with easy problems (1200)'], [1400, 'Specialist (1400)'], [1600, 'Expert (1600)'],
@@ -112,10 +114,11 @@ function mark(outcome, label) {
   const fill = OUTCOMES.find((o) => o[0] === outcome)?.[2];
   const a = 2 * Math.PI * (fill ?? 0);
   const r = 5;
-  return svg('svg', { class: `mark ${fill === undefined ? 'empty' : fill >= 0.5 ? 'ok' : 'no'}`, viewBox: '0 0 16 16', ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }) },
+  return svg('svg', { class: `mark ${fill === undefined ? 'empty' : fill === null ? 'skip' : fill >= 0.5 ? 'ok' : 'no'}`, viewBox: '0 0 16 16', ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }) },
     label && svg('title', null, label),
     svg('circle', { cx: 8, cy: 8, r: 7 }),
-    fill === 1 ? svg('path', { d: 'M8 3a5 5 0 1 0 0 10A5 5 0 1 0 8 3z' })
+    fill === null ? svg('path', { d: 'M4.5 8h7' })
+      : fill === 1 ? svg('path', { d: 'M8 3a5 5 0 1 0 0 10A5 5 0 1 0 8 3z' })
       : fill > 0 ? svg('path', { d: `M8 8V${8 - r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${8 + r * Math.sin(a)} ${8 - r * Math.cos(a)}z` }) : null);
 }
 
@@ -131,7 +134,7 @@ function difficulty(rating) {
 }
 
 function verdict(outcome) {
-  const kind = !outcome ? 'none' : outcome === 'solved' || outcome === 'hint' ? 'ok' : 'no';
+  const kind = !outcome || outcome === 'untried' ? 'none' : outcome === 'solved' || outcome === 'hint' ? 'ok' : 'no';
   return h('span', { class: `verdict ${kind}` }, mark(outcome), outcomeName(outcome));
 }
 
@@ -162,9 +165,13 @@ function logForm(task, onCancel) {
     oninput: () => minutes.removeAttribute('data-started'),
   });
   followClock(minutes);
+  // Time is not kept for a problem you did not try.
+  const untried = (on) => { minutes.disabled = on; };
+  untried(task.outcome === 'untried');
   const found = h('p', { class: 'help', role: 'status' });
   const form = h('form', {
     class: 'log',
+    onchange: (e) => { if (e.target.name === 'outcome') untried(e.target.value === 'untried'); },
     onsubmit: (e) => {
       e.preventDefault();
       followClock(minutes);
@@ -241,7 +248,7 @@ function calendar() {
 function sidebar(view) {
   const t = state.task;
   const weakest = [...state.skills].sort((a, b) => a.rating - b.rating).slice(0, 5);
-  const logged = state.tasks.filter((x) => x.outcome).length;
+  const logged = state.tasks.filter(tried).length;
   const monthAgo = state.timeline.filter((p) => p.date <= addDaysLocal(state.today, -30)).at(-1) ?? state.timeline[0];
   return h('aside', { class: 'side' },
     view !== 'today' && t && box('Today’s problem', null,
@@ -252,7 +259,7 @@ function sidebar(view) {
         h('dt', null, 'Rating:'), h('dd', null, rated(state.overall), ` (${rank(state.overall)[2]})`),
         monthAgo && state.timeline.length > 1 && [h('dt', null, '30 days:'), h('dd', null, change(monthAgo.overall, state.overall))],
         h('dt', null, 'Streak:'), h('dd', null, plural(state.streak, 'day')),
-        h('dt', null, 'Logged:'), h('dd', null, plural(logged, 'problem'))),
+        h('dt', null, 'Tried:'), h('dd', null, plural(logged, 'problem'))),
       spark()),
     box('Last four weeks', null, calendar(),
       h('ul', { class: 'legend' }, OUTCOMES.map(([id, name]) => h('li', null, mark(id), name)))),
@@ -260,7 +267,7 @@ function sidebar(view) {
       h('table', { class: 'datatable' },
         h('thead', null, h('tr', null, h('th', { class: 'left' }, 'Area'), h('th', null, 'Rating'))),
         h('tbody', null, weakest.map((s) => h('tr', null, h('td', { class: 'left' }, s.name), h('td', { class: 'num' }, rated(s.rating)))))),
-      h('p', { class: 'after small' }, h('a', { href: '#skills' }, 'All 13 areas →'))));
+      h('p', { class: 'after small' }, h('a', { href: '#skills' }, `All ${state.skills.length} areas →`))));
 }
 
 function spark() {
@@ -318,7 +325,7 @@ function viewToday() {
   const log = t.outcome && editing !== t.date
     ? box('Your result', null,
       h('div', { class: 'result-head' }, verdict(t.outcome), t.minutes != null && h('span', { class: 'muted' }, `in ${plural(t.minutes, 'minute')}`)),
-      changesTable(t),
+      t.changes.length ? changesTable(t) : h('p', { class: 'muted' }, 'No rating changed, and the area stays due for practice.'),
       t.notes && h('blockquote', { class: 'notes' }, t.notes),
       h('div', { class: 'row' }, h('button', { onclick: () => { editing = t.date; render(); } }, 'Edit result'),
         h('span', { class: 'muted', id: 'next' }, nextText())))
@@ -382,7 +389,7 @@ function viewSkills() {
   const ticks = [];
   for (let v = lo; v <= hi; v += step) ticks.push(v);
 
-  const logged = state.tasks.filter((t) => t.outcome);
+  const logged = state.tasks.filter(tried);
   const alone = logged.filter((t) => t.outcome === 'solved').length;
   const best = state.timeline.length ? Math.max(...state.timeline.map((p) => p.overall)) : state.overall;
   return [
@@ -390,7 +397,7 @@ function viewSkills() {
     box(null, null,
       h('dl', { class: 'info' },
         h('dt', null, 'Overall rating:'), h('dd', null, rated(state.overall), ` (${rank(state.overall)[2]}), best `, rated(best)),
-        h('dt', null, 'Problems logged:'), h('dd', null, logged.length),
+        h('dt', null, 'Problems tried:'), h('dd', null, logged.length),
         h('dt', null, 'Solved on your own:'), h('dd', null, logged.length ? `${Math.round((alone / logged.length) * 100)}% (${alone} of ${logged.length})` : '–'),
         h('dt', null, 'Streak:'), h('dd', null, plural(state.streak, 'day'))),
       h('p', { class: 'muted' }, 'Ratings use the Codeforces difficulty scale: at 1400 in an area, you should solve about half of its 1400 problems.')),
@@ -566,7 +573,7 @@ function accountForm(submitLabel) {
 function viewSetup() {
   return [h('div', { class: 'narrow' },
     h('h1', { class: 'page-title' }, 'One problem a day, aimed at your weak spots'),
-    h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 13 areas and uses it to choose tomorrow’s.'),
+    h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 7 areas (dynamic programming, strings, graphs, math, geometry, data structures and misc) and uses it to choose tomorrow’s.'),
     box('Where are you starting?', null, accountForm('Get today’s problem')),
     box('Moving from another device?', null,
       h('p', null, 'If you exported a backup elsewhere, import it here to carry on where you left off.'),

@@ -1,4 +1,5 @@
 import { prepare } from './picker.js';
+import { skillsForTags } from './skills.js';
 
 const MAX_AGE = 7 * 86400000;
 
@@ -11,7 +12,11 @@ export function createCatalogue({ store, codeforces, now = Date.now }) {
   async function load() {
     if (!problems) {
       const cached = await store.read('problems');
-      if (cached) ({ problems, fetchedAt } = cached);
+      // Areas are worked out afresh, so a list saved before they changed still fits.
+      if (cached) {
+        problems = cached.problems.map((p) => ({ ...p, skills: skillsForTags(p.tags) })).filter((p) => p.skills.length);
+        fetchedAt = cached.fetchedAt;
+      }
     }
     if (!problems || now() - fetchedAt > MAX_AGE) {
       try {

@@ -1,11 +1,12 @@
 import { SKILLS, SKILL_NAME } from './skills.js';
 import { addDays, localDate } from './dates.js';
-import { OUTCOMES, baselineFromSolved, flatBaseline, overall, replay } from './rating.js';
+import { RESULTS, baselineFromSolved, flatBaseline, overall, replay, tried } from './rating.js';
 import { CHALLENGE, pick } from './picker.js';
 import { createCatalogue } from './catalogue.js';
 import { UserError } from './errors.js';
 import { makeBackup, readBackup } from './backup.js';
 import { CodeforcesError } from './codeforces.js';
+import { VERSION, migrate } from './migrate.js';
 
 export { UserError };
 
@@ -20,7 +21,17 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
     return run;
   };
 
-  const load = async () => (await store.read('state')) ?? { version: 1, settings: null, tasks: [] };
+  async function load() {
+    const state = await store.read('state');
+    if (!state) return { version: VERSION, settings: null, tasks: [] };
+    if ((state.version ?? 1) >= VERSION) return state;
+    // Keep the old progress untouched beside the converted one, in case it is ever needed.
+    const old = `state-v${state.version ?? 1}`;
+    if (!(await store.read(old))) await store.write(old, state);
+    const next = migrate(state);
+    await save(next);
+    return next;
+  }
   const save = (state) => store.write('state', state);
   const today = () => localDate(now());
 
@@ -56,7 +67,7 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
     if (!state.settings) return { configured: false, today: today() };
     const date = today();
     const { skills, changes, timeline } = replay(state.baseline, state.tasks, date);
-    const logged = new Set(state.tasks.filter((t) => t.outcome).map((t) => t.date));
+    const logged = new Set(state.tasks.filter(tried).map((t) => t.date));
     let streak = 0;
     for (let d = logged.has(date) ? date : addDays(date, -1); logged.has(d); d = addDays(d, -1)) streak++;
 
@@ -82,7 +93,7 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
       timeline,
       skills: SKILLS.map((s) => ({
         id: s.id, name: s.name, ...skills[s.id],
-        count: state.tasks.filter((t) => t.outcome && t.focus === s.id).length,
+        count: state.tasks.filter((t) => tried(t) && t.focus === s.id).length,
       })),
     };
   }
@@ -174,8 +185,8 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
   }
 
   async function log({ date, outcome, minutes, notes = '' }) {
-    if (!Object.hasOwn(OUTCOMES, outcome)) throw new UserError('Choose how it went.');
-    const mins = minutes === '' || minutes == null ? null : Number(minutes);
+    if (!RESULTS.includes(outcome)) throw new UserError('Choose how it went.');
+    const mins = minutes === '' || minutes == null || outcome === 'untried' ? null : Number(minutes);
     if (mins !== null && !(mins >= 0 && mins <= 1440)) throw new UserError('Minutes must be between 0 and 1440.');
     const state = await load();
     const task = findTask(state, date);

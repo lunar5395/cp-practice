@@ -30,8 +30,9 @@ export function rankSkills({ problems, skills, tasks, today }) {
   }
   const most = Math.max(1, ...Object.values(counts));
 
-  return SKILLS.map(({ id }) => {
-    const last = tasks.filter((t) => t.focus === id && t.date < today).map((t) => t.date).sort().at(-1);
+  return SKILLS.map(({ id, weight = 1 }) => {
+    // A day marked "did not try" leaves the area as due as it was.
+    const last = tasks.filter((t) => t.focus === id && t.date < today && t.outcome !== 'untried').map((t) => t.date).sort().at(-1);
     const idle = last ? daysBetween(last, today) : null;
     const gap = avg - skills[id].rating;
     const parts = {
@@ -41,7 +42,7 @@ export function rankSkills({ problems, skills, tasks, today }) {
     };
     // Areas that rarely come up at this level matter less.
     const common = (counts[id] / most) ** 0.25;
-    const score = counts[id] < MIN_POOL ? 0 : common * Math.exp(parts.gap + parts.unsure + parts.idle);
+    const score = counts[id] < MIN_POOL ? 0 : weight * common * Math.exp(parts.gap + parts.unsure + parts.idle);
     return { id, score, gap, idle, rd: skills[id].rd, resting: idle !== null && idle <= REST_DAYS };
   }).sort((a, b) => b.score - a.score);
 }

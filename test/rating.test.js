@@ -28,8 +28,8 @@ test('uncertainty grows with time away, up to a limit', () => {
 test('replay ignores unlogged days and moves side areas less than the focus', () => {
   const base = { date: '2026-01-01', skills: flatBaseline(1200) };
   const { skills, changes } = replay(base, [task('2026-01-01', 'solved', { tags: ['dp', 'greedy'] }), task('2026-01-02')], '2026-01-02');
-  assert.ok(skills.dp.rating > skills.greedy.rating);
-  assert.ok(skills.greedy.rating > 1200);
+  assert.ok(skills.dp.rating > skills.misc.rating);
+  assert.ok(skills.misc.rating > 1200);
   assert.equal(skills.geometry.rating, 1200);
   assert.deepEqual(Object.keys(changes), ['2026-01-01']);
   assert.equal(base.skills.dp.rating, 1200, 'the baseline is not modified');

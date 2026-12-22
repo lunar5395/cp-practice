@@ -107,6 +107,8 @@ legend { padding: 0; margin-bottom: 8px; }
 .mark.ok { color: var(--ok); }
 .mark.no { color: var(--no); }
 .mark.empty { color: var(--rule); }
+.mark.skip { color: var(--muted); }
+.mark.skip path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .verdict { display: inline-flex; align-items: center; gap: 6px; }
 .verdict.ok { color: var(--ok); font-weight: bold; }
 .verdict.no { color: var(--no); }

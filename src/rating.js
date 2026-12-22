@@ -5,6 +5,9 @@ import { SKILLS, skillsForTags } from './skills.js';
 import { addDays, daysBetween } from './dates.js';
 
 export const OUTCOMES = { solved: 1, hint: 0.6, editorial: 0.2, failed: 0 };
+// Results that can be logged. "untried" closes a day without counting as a try.
+export const RESULTS = [...Object.keys(OUTCOMES), 'untried'];
+export const tried = (task) => Object.hasOwn(OUTCOMES, task.outcome ?? '');
 
 const Q = Math.log(10) / 400;
 const RD_MAX = 250;
@@ -76,7 +79,7 @@ export function replay(baseline, tasks, today) {
   const skills = structuredClone(baseline.skills);
   const touched = Object.fromEntries(SKILLS.map((s) => [s.id, baseline.date]));
   const changes = {};
-  const logged = tasks.filter((t) => t.outcome).sort((a, b) => a.date.localeCompare(b.date));
+  const logged = tasks.filter(tried).sort((a, b) => a.date.localeCompare(b.date));
   // The starting point sits the day before the first result, so each day has one value.
   const start = logged.length ? addDays(logged[0].date, -1) : baseline.date;
   const timeline = [{ date: start, overall: overall(skills), skills: ratingsOf(skills) }];

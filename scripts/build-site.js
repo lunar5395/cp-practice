@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = process.argv[2] ?? join(root, '_site');
 
 // The parts of src/ that run in a browser. Accounts, files and the server stay out.
-const SHARED = ['app.js', 'backup.js', 'catalogue.js', 'codeforces.js', 'dates.js', 'errors.js', 'picker.js', 'rating.js', 'skills.js'];
+const SHARED = ['app.js', 'backup.js', 'catalogue.js', 'codeforces.js', 'dates.js', 'errors.js', 'migrate.js', 'picker.js', 'rating.js', 'skills.js'];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(join(out, 'src'), { recursive: true });
