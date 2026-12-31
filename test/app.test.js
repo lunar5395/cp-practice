@@ -46,7 +46,7 @@ test('two tabs opening a new day get the same problem', async (t) => {
   assert.equal(b.tasks.length, 2);
 });
 
-test('problems do not repeat, the focus rotates and the streak counts logged days', async (t) => {
+test('problems do not repeat and the streak counts logged days', async (t) => {
   const { app, nextDay } = await setup(t);
   let s = await app.setup({ level: 1200 });
   for (let i = 0; i < 20; i++) {
@@ -56,8 +56,6 @@ test('problems do not repeat, the focus rotates and the streak counts logged day
   }
   assert.equal(new Set(s.tasks.map((x) => x.key)).size, 21);
   assert.equal(s.streak, 20, 'today not being logged yet does not break the streak');
-  const focus = s.tasks.map((x) => x.focus);
-  focus.slice(1).forEach((f, i) => assert.notEqual(f, focus[i]));
   nextDay();
   assert.equal((await app.open()).streak, 0);
 });

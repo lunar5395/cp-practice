@@ -325,7 +325,7 @@ function viewToday() {
   const log = t.outcome && editing !== t.date
     ? box('Your result', null,
       h('div', { class: 'result-head' }, verdict(t.outcome), t.minutes != null && h('span', { class: 'muted' }, `in ${plural(t.minutes, 'minute')}`)),
-      t.changes.length ? changesTable(t) : h('p', { class: 'muted' }, 'No rating changed, and the area stays due for practice.'),
+      t.changes.length ? changesTable(t) : h('p', { class: 'muted' }, 'No rating changed.'),
       t.notes && h('blockquote', { class: 'notes' }, t.notes),
       h('div', { class: 'row' }, h('button', { onclick: () => { editing = t.date; render(); } }, 'Edit result'),
         h('span', { class: 'muted', id: 'next' }, nextText())))
@@ -573,7 +573,7 @@ function accountForm(submitLabel) {
 function viewSetup() {
   return [h('div', { class: 'narrow' },
     h('h1', { class: 'page-title' }, 'One problem a day, aimed at your weak spots'),
-    h('p', null, 'Each day you get one Codeforces problem. Log how it went, and the app updates your rating in 7 areas (dynamic programming, strings, graphs, math, geometry, data structures and misc) and uses it to choose tomorrow’s.'),
+    h('p', null, 'Each day you get one Codeforces problem from an area drawn at random, at a difficulty that matches your rating there. Log how it went, and the app updates your rating in 7 areas: dynamic programming, strings, graphs, math, geometry, data structures and misc. You choose how often each area comes up.'),
     box('Where are you starting?', null, accountForm('Get today’s problem')),
     box('Moving from another device?', null,
       h('p', null, 'If you exported a backup elsewhere, import it here to carry on where you left off.'),
@@ -592,6 +592,7 @@ function viewSettings() {
       h('p', { class: 'help' }, 'Applies from your next problem.'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.hideTopic, onchange: (e) => save(() => ({ hideTopic: e.target.checked }))(e) }),
         'Hide the topic until I ask for it or log a result')),
+    mixPanel(),
     box('Starting level', null,
       h('p', null, src.kind === 'codeforces'
         ? `Set from ${plural(src.solved, 'solved problem')} on Codeforces${src.rating ? ` and your rating of ${src.rating}` : ''}.`
@@ -601,6 +602,55 @@ function viewSettings() {
     backupPanel(),
     !local && googlePanel(),
     !local && passwordPanel()];
+}
+
+// How often each area comes up. Each day's area is drawn at random with these
+// chances, whatever came up before.
+function mixPanel() {
+  const mix = { ...state.settings.mix };
+  const inputs = {};
+  const shares = {};
+  const total = () => Object.values(mix).reduce((t, v) => t + v, 0);
+  const show = () => {
+    for (const s of state.skills) {
+      const pct = Math.round((100 * mix[s.id]) / total());
+      shares[s.id].textContent = `${pct}%`;
+      inputs[s.id].setAttribute('aria-valuetext', `${mix[s.id]}, comes up ${pct}% of the time`);
+    }
+  };
+  const reset = h('button', { type: 'button' }, 'Back to defaults');
+  let saving = Promise.resolve();
+  const save = () => {
+    const body = { mix: { ...mix } };
+    saving = saving.then(() => act(reset, async () => {
+      state = await api('settings', body);
+      statusEl.textContent = 'Saved.';
+    }));
+  };
+  const rows = state.skills.map((s) => {
+    const id = `mix-${s.id}`;
+    inputs[s.id] = h('input', {
+      type: 'range', id, min: 0, max: 10, step: 1, value: mix[s.id],
+      oninput: (e) => {
+        mix[s.id] = Number(e.target.value);
+        if (!total()) e.target.value = mix[s.id] = 1; // one area has to stay on
+        show();
+      },
+      onchange: save,
+    });
+    shares[s.id] = h('output', { class: 'share', for: id });
+    return [h('label', { for: id }, s.name), inputs[s.id], shares[s.id]];
+  });
+  reset.addEventListener('click', () => {
+    for (const s of state.skills) inputs[s.id].value = mix[s.id] = s.usual;
+    show();
+    save();
+  });
+  show();
+  return box('How often each area comes up', null,
+    h('p', { class: 'help' }, 'Each day’s area is drawn at random with these chances. Past problems never change them, so an area can come up two days running. Set an area to 0 to skip it. Applies from your next problem.'),
+    h('div', { class: 'mix' }, rows),
+    h('div', { class: 'row' }, reset));
 }
 
 function passwordPanel() {

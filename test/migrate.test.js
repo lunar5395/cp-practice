@@ -4,8 +4,6 @@ import { createApp } from '../src/app.js';
 import { OLD_AREAS, migrate } from '../src/migrate.js';
 import { SKILLS } from '../src/skills.js';
 import { createCatalogue } from '../src/catalogue.js';
-import { prepare, rankSkills } from '../src/picker.js';
-import { flatBaseline } from '../src/rating.js';
 
 const TAGS = ['implementation', 'greedy', 'dp', 'graphs', 'math', 'trees', 'strings', 'data structures', 'geometry', 'number theory'];
 const list = Array.from({ length: 3000 }, (_, i) => ({
@@ -132,22 +130,4 @@ test('"did not try" closes the day without moving any rating', async () => {
   assert.equal(backup.state.tasks.at(-1).outcome, 'untried');
   const to = memoryApp({}, m.clock);
   assert.equal((await to.app.importBackup({ backup })).task.outcome, 'untried');
-});
-
-test('an area left untried stays due', () => {
-  const problems = prepare({ problems: list, problemStatistics: [] });
-  const day = (outcome) => [{ date: '2026-01-09', focus: 'dp', outcome }];
-  const rest = (tasks) => rankSkills({ problems, skills: flatBaseline(1300), tasks, today: '2026-01-10' }).find((r) => r.id === 'dp').resting;
-  assert.equal(rest(day('failed')), true);
-  assert.equal(rest(day('untried')), false);
-});
-
-test('Misc counts for less when choosing the focus', () => {
-  // Every area equally common, rated and rested: only the weight differs.
-  const tags = ['dp', 'strings', 'graphs', 'math', 'geometry', 'data structures', 'greedy'];
-  const even = prepare({ problems: Array.from({ length: 700 }, (_, i) => ({ contestId: 1 + i, index: 'A', name: `P${i}`, rating: 1300, tags: [tags[i % 7]] })), problemStatistics: [] });
-  const ranked = rankSkills({ problems: even, skills: flatBaseline(1300), tasks: [], today: '2026-01-10' });
-  const score = (id) => ranked.find((r) => r.id === id).score;
-  assert.equal(ranked.at(-1).id, 'misc');
-  assert.ok(Math.abs(score('misc') / score('dp') - 0.5) < 1e-9);
 });

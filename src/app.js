@@ -1,4 +1,4 @@
-import { SKILLS, SKILL_NAME } from './skills.js';
+import { SKILLS, SKILL_NAME, mixOf, readMix } from './skills.js';
 import { addDays, localDate } from './dates.js';
 import { RESULTS, baselineFromSolved, flatBaseline, overall, replay, tried } from './rating.js';
 import { CHALLENGE, pick } from './picker.js';
@@ -50,8 +50,8 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
     const skipped = state.skipped ?? {};
     const used = [...state.tasks.map((t) => [t.key, t.name]), ...Object.entries(skipped), ...Object.entries(state.solved ?? {})];
     const choice = pick({
-      problems: list, skills, tasks: earlier, today: date, focus, attempt,
-      challenge: state.settings.challenge,
+      problems: list, skills, today: date, focus, attempt,
+      challenge: state.settings.challenge, mix: mixOf(state.settings),
       excludedKeys: new Set(used.map(([k]) => k)),
       excludedNames: new Set(used.map(([, n]) => n)),
     });
@@ -84,7 +84,7 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
       configured: true,
       today: date,
       notice,
-      settings: state.settings,
+      settings: { ...state.settings, mix: mixOf(state.settings) },
       source: state.baseline.source,
       task: tasks.find((t) => t.date === date) ?? null,
       tasks,
@@ -92,7 +92,7 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
       overall: overall(skills),
       timeline,
       skills: SKILLS.map((s) => ({
-        id: s.id, name: s.name, ...skills[s.id],
+        id: s.id, name: s.name, usual: s.often, ...skills[s.id],
         count: state.tasks.filter((t) => tried(t) && t.focus === s.id).length,
       })),
     };
@@ -150,7 +150,7 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
     return open();
   }
 
-  async function settings({ challenge, hideTopic }) {
+  async function settings({ challenge, hideTopic, mix }) {
     const state = await load();
     if (!state.settings) throw new UserError('Finish setup first.');
     if (challenge !== undefined) {
@@ -158,6 +158,11 @@ export function createApp({ store, codeforces, now = Date.now, catalogue = creat
       state.settings.challenge = challenge;
     }
     if (hideTopic !== undefined) state.settings.hideTopic = Boolean(hideTopic);
+    if (mix !== undefined) {
+      const checked = readMix(mix);
+      if (!checked) throw new UserError('Give every area a number from 0 to 10, with at least one above 0.');
+      state.settings.mix = checked;
+    }
     await save(state);
     return open(); // a new day may have started since the page loaded
   }

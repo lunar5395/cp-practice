@@ -21,9 +21,9 @@ Needs Node 20.12 or later and has no dependencies. Settings can go in a `.env` f
    submissions set a starting rating for each area, and problems you have solved are never assigned.
 2. **Each day** you get one problem. You solve and submit it on Codeforces, then log how it went.
    You can swap a problem you already know once a day.
-3. **Your ratings** in 7 areas move with each result, and the next problem is chosen from them:
-   dynamic programming, strings, graphs, math, geometry, data structures and misc. Each Codeforces
-   tag counts towards one of them (see `src/skills.js`).
+3. **Your ratings** in 7 areas move with each result: dynamic programming, strings, graphs, math,
+   geometry, data structures and misc. Each Codeforces tag counts towards one of them (see
+   `src/skills.js`). In Settings you choose how often each area comes up.
 
 ### Ratings (`src/rating.js`)
 
@@ -39,7 +39,7 @@ shrinks with results and grows with time away. A problem counts as a match again
 | Did not try | no effect |
 
 "Did not try" closes a day you started but gave up on without trying. It moves no rating, does not
-count towards the streak, and leaves the area due for practice.
+count towards the streak.
 
 The focus area moves fully, other areas the problem touches move half as much. Time spent is
 recorded but does not affect the rating. Ratings are recalculated from the log each time, so you can
@@ -50,10 +50,11 @@ is kept beside it (`state-v1.json`, or the `state-v1` entry on the website). Old
 
 ### Choosing the problem (`src/picker.js`)
 
-The focus is the area that best combines being below your average, being uncertain, not having been
-practised lately, and being common at your level. Misc counts for half, because its tags are on most
-problems and it is practised as a side area anyway. An area rests for three days after being the focus.
-The difficulty is your rating in that area, shifted by the Challenge setting.
+Each day's area is drawn at random, with chances in proportion to the numbers (0 to 10) set for each
+area in Settings. By default every area is 4 and Misc is 3, because Misc tags are on most problems
+anyway. The draw depends only on the date, so past problems never change the chances: an area can
+come up several days running. If the drawn area has no unsolved problem near your level, another is
+drawn. The difficulty is your rating in that area, shifted by the Challenge setting.
 
 ## The website version
 

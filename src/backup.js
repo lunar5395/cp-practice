@@ -1,6 +1,6 @@
 // Backups: all of one person's progress as a JSON file. Importing checks every
 // field, because the file may have been edited or may not be a backup at all.
-import { SKILLS } from './skills.js';
+import { SKILLS, readMix } from './skills.js';
 import { RESULTS } from './rating.js';
 import { OLD_AREAS, VERSION, migrate } from './migrate.js';
 import { CHALLENGE } from './picker.js';
@@ -69,6 +69,7 @@ export function readBackup(backup) {
 
   const g = s.settings;
   if (!isObject(g) || !isText(g.handle, 60) || !isNumber(g.level, 800, 3500) || !Object.hasOwn(CHALLENGE, g.challenge) || typeof g.hideTopic !== 'boolean') fail('settings');
+  const mix = g.mix === undefined ? undefined : readMix(g.mix) ?? fail('area mix');
 
   const b = s.baseline;
   if (!isObject(b) || !isDate(b.date) || !isObject(b.skills) || !isObject(b.source)) fail('starting level');
@@ -91,7 +92,7 @@ export function readBackup(backup) {
   // Older backups are converted the same way as older saved progress.
   return migrate({
     version: backup.version,
-    settings: { handle: g.handle, level: g.level, challenge: g.challenge, hideTopic: g.hideTopic },
+    settings: { handle: g.handle, level: g.level, challenge: g.challenge, hideTopic: g.hideTopic, ...(mix && { mix }) },
     baseline: { date: b.date, skills, source },
     tasks,
     solved: names(s.solved, 'solved problems'),

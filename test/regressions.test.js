@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
 import { createHttp } from '../server.js';
-import { explain } from '../src/picker.js';
 import { flatBaseline, replay } from '../src/rating.js';
 
 const TAGS = ['implementation', 'greedy', 'dp', 'graphs', 'math', 'trees'];
@@ -75,10 +74,6 @@ test('results older than the starting point do not age an area again', () => {
   const old = { date: '2026-01-01', outcome: 'solved', rating: 1200, tags: ['dp'], focus: 'dp' };
   const r = replay({ date: '2026-06-01', skills }, [old], '2026-06-01');
   assert.ok(r.skills.dp.rd <= 120, `rd is ${r.skills.dp.rd}`);
-});
-
-test('the reason never claims an area is the weakest', () => {
-  assert.doesNotMatch(explain({ id: 'dp', gap: 133, idle: 20, rd: 100 }), /most/);
 });
 
 test('notes survive being split across network packets', async (t) => {
